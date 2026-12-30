@@ -26,6 +26,56 @@ Requires Python 3.9 to 3.12 (tested with 3.11 on Windows), a webcam and, for the
 
 The first start takes 15 to 30 seconds while the models load, and TensorFlow prints a lot of warnings, which can be ignored.
 
+## Exam platform (Invigilo)
+
+A web app around the detection engine: candidates sit exams in the browser while a proctor watches them live and reviews the evidence afterwards.
+
+```
+python run_server.py --demo                            # first run, with example accounts and an exam
+python run_server.py --create-admin you@example.com    # or first run, with your own admin account
+python run_server.py                                   # afterwards
+```
+
+Open http://localhost:8000. The demo accounts are printed in the terminal. To be a candidate and a proctor at the same time on one computer, sign in to one of them in a private window, as a browser window can only be signed in to one account.
+
+| Role | Can |
+| --- | --- |
+| Candidate | Take the exams they are enrolled in, after agreeing to be monitored and a camera check |
+| Proctor | Watch candidates live, send them messages, end an exam, review flags, mark written answers, sign off |
+| Admin | All of that, and create exams and accounts, and delete attempts |
+
+**How it works**
+
+1. The exam page sends up to 4 webcam frames per second to the server, with how loud the microphone is. Sound itself is never sent.
+2. `invigilo/engine.py` runs the same checks as live proctoring on the newest frame of each candidate. As before, violations are measured against a calibration made during the camera check, and have to last a second, except for phones.
+3. Each violation is stored in a SQLite database with a picture and a clip of up to about 15 seconds. If frames stop arriving for 10 seconds, that is flagged too.
+4. The live view shows candidates with the most severe current violation first. Reports have a timeline, a summary and the evidence, and a person confirms or dismisses each flag. Nothing is ever penalised automatically, and candidates don't see their flags.
+
+| File | Contains |
+| --- | --- |
+| `run_server.py` | Starting the server, demo data and the first admin |
+| `invigilo/app.py` | All endpoints, who may use them, and the rules for taking an exam |
+| `invigilo/engine.py` | Monitoring several candidates, and saving evidence |
+| `invigilo/vision.py` | The detection models |
+| `invigilo/reports.py` | Severity, attention score and summary |
+| `invigilo/auth.py`, `invigilo/db.py` | Passwords and logins, and the database tables |
+| `invigilo/static/` | The web pages, in plain HTML, CSS and JavaScript |
+
+Everything is kept in `invigilo_data/`, which includes pictures of candidates, so it is not committed to git. Delete an attempt in its report to delete its evidence. The endpoints are listed at http://localhost:8000/docs.
+
+**Limits**
+
+- The server only accepts connections from the same computer. Browsers don't allow the webcam on other computers without HTTPS.
+- On the laptop it was developed on, one candidate gets about 4 face checks per second and a phone check every 2 seconds. With three candidates it is about 2 face checks per second, and phone checks are at least 5 seconds apart, so a phone shown briefly can be missed.
+- There is no lockdown browser, identity check or per-exam sensitivity yet. These are planned for later sprints.
+
+**Tests** use a fake in place of the detection models, so they need no webcam or YOLO weights:
+
+```
+pip install -r requirements-dev.txt
+python -m pytest tests
+```
+
 ## Live proctoring
 
 ```
